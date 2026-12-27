@@ -89,7 +89,7 @@
     ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
     const topY = cy - scaleY * 0.96;
-    const botY = cy + scaleY * 0.98;
+    const botY = cy + scaleY * 0.90;
     let pIdx = 0;
     let sIdx = 0;
     const rowLists = [];
@@ -188,7 +188,6 @@
 
       const rowWords = [];
       if (d1 > 2) {
-        // Одинаковый набор слов по ширине для левой и правой половинок = 100% симметрия
         const spanW = d2 - d1;
         const placed = pickPhrasesForSpan(spanW);
         placeItems(cx - d2, cx - d1, y, placed, rowWords, false);
