@@ -43,164 +43,137 @@
   ];
 
   let W = 0, H = 0, dpr = 1;
-  let items = [];
+  let chars = [];
+  let outlinePts = [];
   let startTime = 0;
 
-  // Гармоничная форма сердца: пышные округлые верхние доли и аккуратный острый кончик без лишнего хвоста
-  function buildSmoothHeart() {
-    const pts = [];
-    const steps = 800;
-    for (let i = 0; i < steps; i++) {
-      const t = (i / steps) * Math.PI * 2;
-      const x = 16 * Math.pow(Math.sin(t), 3);
-      const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-      pts.push({ x: x / 16, y: (y + 2.2) / 15.2 });
-    }
-    return pts;
+  // Идеальная симметричная формула сердца с узким вырезом сверху и аккуратным острым кончиком
+  function heartXY(t, scaleX, scaleY, cx, cy) {
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    return {
+      x: cx + (x / 16) * scaleX,
+      y: cy - ((y + 2.3) / 15.3) * scaleY
+    };
   }
 
-  const POLY = buildSmoothHeart();
-
-  function isInside(nx, ny) {
+  function isInsideHeart(px, py, scaleX, scaleY, cx, cy) {
     let inside = false;
-    for (let i = 0, j = POLY.length - 1; i < POLY.length; j = i++) {
-      const xi = POLY[i].x, yi = POLY[i].y;
-      const xj = POLY[j].x, yj = POLY[j].y;
-      const intersect = ((yi > ny) !== (yj > ny)) && (nx < (xj - xi) * (ny - yi) / (yj - yi) + xi);
+    for (let i = 0, j = outlinePts.length - 1; i < outlinePts.length; j = i++) {
+      const xi = outlinePts[i].x, yi = outlinePts[i].y;
+      const xj = outlinePts[j].x, yj = outlinePts[j].y;
+      const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi);
       if (intersect) inside = !inside;
     }
     return inside;
   }
 
+  function distToEdge(px, py) {
+    let minD = 9999;
+    for (let i = 0; i < outlinePts.length; i += 3) {
+      const dx = px - outlinePts[i].x;
+      const dy = py - outlinePts[i].y;
+      const d = dx * dx + dy * dy;
+      if (d < minD) minD = d;
+    }
+    return Math.sqrt(minD);
+  }
+
   function build() {
-    items = [];
-    // Оптимальные пропорции ширины и высоты
-    const halfW = Math.min(W * 0.43, 185);
-    const scaleY = halfW * 0.98;
+    chars = [];
+    outlinePts = [];
+
+    const scaleX = Math.min(W * 0.44, 190);
+    const scaleY = scaleX * 0.96;
     const cx = W / 2;
     const cy = H * 0.47;
 
-    const rowStep = Math.max(9.2, scaleY / 16.5);
-    const baseFont = Math.max(6.5, rowStep * 0.68);
-
-    let pIdx = 0;
-    const rows = [];
-
-    for (let py = -scaleY * 0.96; py <= scaleY * 0.98; py += rowStep) {
-      const ny = -py / scaleY;
-      const spans = [];
-      let inSpan = false;
-      let sStart = 0;
-
-      for (let px = -halfW; px <= halfW; px += 0.6) {
-        const inside = isInside(px / halfW, ny);
-        if (inside && !inSpan) {
-          inSpan = true;
-          sStart = px;
-        } else if (!inside && inSpan) {
-          inSpan = false;
-          spans.push([sStart, px]);
-        }
-      }
-      if (inSpan) spans.push([sStart, halfW]);
-
-      const rowWords = [];
-
-      spans.forEach(([x1, x2]) => {
-        const spanW = x2 - x1;
-        if (spanW < 18) return;
-
-        const placed = [];
-        let curX = 0;
-
-        while (true) {
-          let text = PHRASES[pIdx % PHRASES.length];
-          if (spanW < 46) {
-            const shortPhrases = ["I love you", "Ti amo", "Te amo", "사랑해", "愛してる"];
-            text = shortPhrases[pIdx % shortPhrases.length];
-          }
-          pIdx++;
-
-          const seed = (Math.round(py * 2) * 17 + placed.length * 11) % 4;
-          const fSize = seed === 0 ? baseFont * 1.07 : (seed === 2 ? baseFont * 0.94 : baseFont);
-          const weight = (seed === 0 || seed === 3) ? '700' : '500';
-
-          ctx.font = `${weight} ${fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-          const w = ctx.measureText(text).width;
-          const gap = 3.5;
-
-          if (curX + w > spanW) {
-            if (placed.length === 0 && spanW >= 22) {
-              placed.push({ text, w: spanW, fSize: fSize * 0.85, weight, seed, relX: 0 });
-              curX = spanW + gap;
-            } else {
-              pIdx--;
-            }
-            break;
-          }
-
-          placed.push({ text, w, fSize, weight, seed, relX: curX });
-          curX += w + gap;
-        }
-
-        if (placed.length > 0) {
-          const contentW = curX - 3.5;
-          const leftOffset = cx + x1 + (spanW - contentW) / 2;
-
-          placed.forEach((p, idx) => {
-            const isBorder = (idx === 0 || idx === placed.length - 1);
-            const alphaBase = isBorder
-              ? (0.86 + (idx % 2) * 0.14)
-              : (p.seed === 0 ? 0.96 : p.seed === 1 ? 0.54 : p.seed === 2 ? 0.84 : 0.70);
-
-            rowWords.push({
-              x: leftOffset + p.relX,
-              y: cy + py,
-              text: p.text,
-              fSize: p.fSize,
-              weight: p.weight,
-              isBorder,
-              alphaBase,
-              delay: 0,
-              phase: py * 0.05 + idx
-            });
-          });
-        }
-      });
-
-      if (rowWords.length > 0) rows.push(rowWords);
+    // Строим подробный контур из 900 точек
+    const totalPts = 900;
+    for (let i = 0; i < totalPts; i++) {
+      const t = (i / totalPts) * Math.PI * 2;
+      outlinePts.push(heartXY(t, scaleX, scaleY, cx, cy));
     }
 
-    const border = [];
-    const fill = [];
+    const rowH = Math.max(9.0, scaleY / 17.5);
+    const fontSize = Math.max(6.4, rowH * 0.72);
+    ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
-    rows.forEach((r, idx) => {
-      if (idx <= 1 || idx >= rows.length - 2) {
-        r.forEach(it => { it.isBorder = true; border.push(it); });
+    let phraseIndex = 0;
+    const topY = cy - scaleY * 0.96;
+    const botY = cy + scaleY * 0.98;
+
+    let rowNum = 0;
+    for (let y = topY; y <= botY; y += rowH) {
+      // Собираем бесконечную строку текста с небольшим сдвигом на каждой строке
+      let lineStr = "";
+      let startShift = (rowNum * 5) % PHRASES.length;
+      for (let k = 0; k < 14; k++) {
+        lineStr += PHRASES[(phraseIndex + startShift + k) % PHRASES.length] + "  ";
+      }
+      phraseIndex += 3;
+
+      // Измеряем полную ширину и центрируем относительно cx
+      let charMetrics = [];
+      let totalW = 0;
+      for (let c = 0; c < lineStr.length; c++) {
+        const w = ctx.measureText(lineStr[c]).width;
+        charMetrics.push({ ch: lineStr[c], w });
+        totalW += w;
+      }
+
+      let curX = cx - totalW / 2;
+      const wordSeedBase = rowNum * 17;
+
+      let wordCount = 0;
+      for (let c = 0; c < charMetrics.length; c++) {
+        const { ch, w } = charMetrics[c];
+        if (ch === " ") {
+          wordCount++;
+          curX += w;
+          continue;
+        }
+
+        const charCenterX = curX + w / 2;
+        if (isInsideHeart(charCenterX, y, scaleX, scaleY, cx, cy)) {
+          const edgeDist = distToEdge(charCenterX, y);
+          const isBorder = edgeDist < rowH * 1.15;
+
+          const variant = (wordSeedBase + wordCount * 7) % 4;
+          const bright = isBorder
+            ? 0.96
+            : (variant === 0 ? 0.95 : variant === 1 ? 0.50 : variant === 2 ? 0.82 : 0.65);
+
+          // Угол для плавного появления обводки по контуру
+          const ang = (Math.atan2(charCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
+
+          chars.push({
+            x: curX,
+            y,
+            ch,
+            isBorder,
+            bright,
+            ang,
+            normY: (y - topY) / (botY - topY),
+            phase: y * 0.04 + wordCount * 0.7,
+            delay: 0
+          });
+        }
+        curX += w;
+      }
+      rowNum++;
+    }
+
+    // 1. Сначала отрисовывается подробный контур (0.0 -> 2.0 сек)
+    // 2. Затем плавно заполняется середина сверху вниз (1.7 -> 4.4 сек)
+    chars.forEach(item => {
+      if (item.isBorder) {
+        item.delay = (item.ang / (Math.PI * 2)) * 2.0;
       } else {
-        r.forEach(it => {
-          if (it.isBorder) border.push(it);
-          else fill.push(it);
-        });
+        item.delay = 1.7 + item.normY * 2.7;
       }
     });
 
-    // 1. Обводка по контуру (0 -> 2.0 сек)
-    border.sort((a, b) => {
-      const angA = (Math.atan2(a.x - cx, -(a.y - cy)) + Math.PI * 2) % (Math.PI * 2);
-      const angB = (Math.atan2(b.x - cx, -(b.y - cy)) + Math.PI * 2) % (Math.PI * 2);
-      return angA - angB;
-    });
-    border.forEach((it, i) => {
-      it.delay = (i / Math.max(1, border.length)) * 2.0;
-    });
-
-    // 2. Плавное заполнение строчками сверху вниз (1.8 -> 4.6 сек)
-    fill.forEach((it, i) => {
-      it.delay = 1.8 + (i / Math.max(1, fill.length)) * 2.8;
-    });
-
-    items = [...border, ...fill];
     startTime = performance.now();
   }
 
@@ -227,41 +200,45 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
 
-    // Мягкий красный ореол за сердцем
+    // Мягкий красный ореол позади сердца
     const glowAlpha = Math.min(0.26, t * 0.06);
     if (glowAlpha > 0) {
       const cx = W / 2;
       const cy = H * 0.47;
       const rad = Math.min(W * 0.62, 265);
       const grad = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
-      grad.addColorStop(0, `rgba(185, 16, 26, ${glowAlpha})`);
+      grad.addColorStop(0, `rgba(190, 16, 26, ${glowAlpha})`);
       grad.addColorStop(0.6, `rgba(95, 6, 14, ${glowAlpha * 0.45})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
 
+    const scaleX = Math.min(W * 0.44, 190);
+    const scaleY = scaleX * 0.96;
+    const rowH = Math.max(9.0, scaleY / 17.5);
+    const fontSize = Math.max(6.4, rowH * 0.72);
+
+    ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
     ctx.textBaseline = 'middle';
 
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
+    for (let i = 0; i < chars.length; i++) {
+      const it = chars[i];
       if (t < it.delay) continue;
 
-      const fade = Math.min(1, (t - it.delay) / 0.45);
-      const pulse = t > 4.6 ? (0.87 + 0.13 * Math.sin(t * 2.0 + it.phase)) : 1;
-      const a = fade * it.alphaBase * pulse;
+      const fade = Math.min(1, (t - it.delay) / 0.4);
+      const pulse = t > 4.4 ? (0.87 + 0.13 * Math.sin(t * 2.0 + it.phase)) : 1;
+      const a = fade * it.bright * pulse;
 
-      ctx.font = `${it.weight} ${it.fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-
-      if (it.alphaBase > 0.82) {
-        ctx.fillStyle = `rgba(248, 72, 78, ${a})`;
-      } else if (it.alphaBase > 0.68) {
+      if (it.bright > 0.85) {
+        ctx.fillStyle = `rgba(250, 74, 80, ${a})`;
+      } else if (it.bright > 0.68) {
         ctx.fillStyle = `rgba(220, 42, 48, ${a})`;
       } else {
-        ctx.fillStyle = `rgba(175, 28, 34, ${a})`;
+        ctx.fillStyle = `rgba(170, 26, 32, ${a})`;
       }
 
-      ctx.fillText(it.text, Math.round(it.x), Math.round(it.y));
+      ctx.fillText(it.ch, Math.round(it.x), Math.round(it.y));
     }
 
     requestAnimationFrame(loop);
