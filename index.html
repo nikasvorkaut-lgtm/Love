@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>для тебя ❤️</title>
-<script src="https://telegram.org"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -60,7 +60,6 @@
   function build() {
     words = [];
 
-    // Максимально крупное и гармоничное сердце по ширине экрана
     const scaleX = Math.min(W * 0.485, 240);
     const scaleY = scaleX * 0.99;
     const cx = W / 2;
@@ -201,15 +200,15 @@
       if (rowWords.length > 0) rowLists.push(rowWords);
     }
 
-    // Гарантируем, что самая нижняя точка кончика — ровно одно аккуратное "Ti amo"
+    // Самая нижняя точка кончика — ровно один иероглиф 사랑해
     if (rowLists.length > 0) {
       const lastRow = rowLists[rowLists.length - 1];
       const lastY = lastRow[0].y;
-      const w = ctx.measureText("Ti amo").width;
+      const w = ctx.measureText("사랑해").width;
       rowLists[rowLists.length - 1] = [{
         x: cx - w / 2,
         y: lastY,
-        text: "Ti amo",
+        text: "사랑해",
         isBorder: true,
         bright: 0.98,
         ang: Math.PI,
