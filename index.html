@@ -36,7 +36,6 @@
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
 
-  // Точный набор фраз со скриншотов
   const PHRASES = [
     "Ich liebe dich", "Ti amo", "Σ' αγαπώ", "Te amo",
     "愛してる", "Aku cinta kamu", "Anh yêu em", "Ik hou van jou", "사랑해",
@@ -45,157 +44,134 @@
     "Eu te amo", "I love you", "Я тебя люблю", "Kocham cię"
   ];
 
-  // Точная геометрия сердца со скриншотов (25 строк сверху вниз)
-  // [левый_край_1, правый_край_1, левый_край_2, правый_край_2] в долях ширины (-1..1)
-  const HEART_ROWS = [
-    [-0.68, -0.22,  0.22, 0.68],
-    [-0.80, -0.14,  0.14, 0.80],
-    [-0.88, -0.08,  0.08, 0.88],
-    [-0.93, -0.04,  0.04, 0.93],
-    [-0.96, -0.01,  0.01, 0.96],
-    [-0.98,  0.98],
-    [-0.99,  0.99],
-    [-0.98,  0.98],
-    [-0.95,  0.95],
-    [-0.91,  0.91],
-    [-0.86,  0.86],
-    [-0.80,  0.80],
-    [-0.73,  0.73],
-    [-0.66,  0.66],
-    [-0.59,  0.59],
-    [-0.51,  0.51],
-    [-0.43,  0.43],
-    [-0.36,  0.36],
-    [-0.29,  0.29],
-    [-0.22,  0.22],
-    [-0.15,  0.15],
-    [-0.09,  0.09],
-    [-0.04,  0.04]
-  ];
-
   let W = 0, H = 0, dpr = 1;
-  let words = [];
+  let items = [];
   let startTime = 0;
 
-  function buildScene() {
-    words = [];
-    const maxW = Math.min(W * 0.92, 430);
-    const halfW = maxW / 2;
+  function isInsideHeart(x, y) {
+    // Точная формула сердца с плавными ушками и острым низом
+    const a = x * x + y * y - 1;
+    return (a * a * a - x * x * y * y * y) <= 0;
+  }
+
+  function build() {
+    items = [];
+    const size = Math.min(W * 0.43, 185);
     const cx = W / 2;
-    const rowStep = Math.max(13, Math.min(16.5, (H * 0.56) / HEART_ROWS.length));
-    const totalH = HEART_ROWS.length * rowStep;
-    const startY = (H - totalH) / 2 + rowStep * 0.5;
-    const baseFont = Math.max(8, Math.round(rowStep * 0.64));
+    const cy = H * 0.48;
+
+    const rowH = Math.max(10.5, size / 14.5);
+    const baseFont = Math.max(6.8, rowH * 0.66);
 
     let pIdx = 0;
-    const rowLists = [];
+    const rows = [];
 
-    HEART_ROWS.forEach((rowDef, rIdx) => {
-      const y = startY + rIdx * rowStep;
-      const spans = rowDef.length === 4
-        ? [[rowDef[0], rowDef[1]], [rowDef[2], rowDef[3]]]
-        : [[rowDef[0], rowDef[1]]];
+    for (let py = -size * 1.22; py <= size * 1.08; py += rowH) {
+      const ny = -py / size;
+      const segments = [];
+      let inSeg = false;
+      let segStart = 0;
 
-      const rowWords = [];
+      for (let px = -size * 1.25; px <= size * 1.25; px += 1) {
+        const inside = isInsideHeart(px / size, ny);
+        if (inside && !inSeg) {
+          inSeg = true;
+          segStart = px;
+        } else if (!inside && inSeg) {
+          inSeg = false;
+          segments.push([segStart, px]);
+        }
+      }
+      if (inSeg) segments.push([segStart, size * 1.25]);
 
-      spans.forEach(([nLeft, nRight]) => {
-        const leftPx = cx + nLeft * halfW;
-        const rightPx = cx + nRight * halfW;
-        const spanW = rightPx - leftPx;
+      const rowItems = [];
 
-        const temp = [];
-        let usedW = 0;
+      segments.forEach(([x1, x2]) => {
+        const segW = x2 - x1;
+        if (segW < 18) return;
+
+        const placed = [];
+        let curX = 0;
 
         while (true) {
           const text = PHRASES[pIdx % PHRASES.length];
           pIdx++;
 
-          // Разный вес и размер как на скриншотах
-          const variant = (rIdx * 7 + temp.length * 3) % 5;
-          const fSize = variant === 0 ? baseFont + 1.5 : (variant === 1 ? baseFont - 0.8 : baseFont);
-          const weight = variant === 0 || variant === 3 ? '700' : '500';
+          const seed = (Math.round(py) * 13 + placed.length * 7) % 5;
+          const fSize = seed === 0 ? baseFont * 1.15 : (seed === 2 ? baseFont * 0.9 : baseFont);
+          const weight = (seed === 0 || seed === 3) ? '700' : '500';
 
           ctx.font = `${weight} ${fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
           const w = ctx.measureText(text).width;
-          const gap = 6;
+          const gap = 5;
 
-          if (usedW + w > spanW && temp.length > 0) {
+          if (curX + w > segW) {
             pIdx--;
             break;
           }
-          if (w > spanW && temp.length === 0) {
-            temp.push({ text, w: spanW, fSize, weight, variant });
-            usedW = spanW;
-            break;
-          }
 
-          temp.push({ text, w, fSize, weight, variant });
-          usedW += w + gap;
+          placed.push({ text, w, fSize, weight, seed, relX: curX });
+          curX += w + gap;
         }
 
-        // Равномерно распределяем слова от левого края до правого края контура
-        const totalWordsW = temp.reduce((acc, item) => acc + item.w, 0);
-        const freeSpace = Math.max(0, spanW - totalWordsW);
-        const spaceBetween = temp.length > 1 ? freeSpace / (temp.length - 1) : 0;
+        if (placed.length > 0) {
+          const contentW = curX - 5;
+          const offsetLeft = cx + x1 + (segW - contentW) / 2;
 
-        let curX = temp.length > 1 ? leftPx : leftPx + (spanW - totalWordsW) / 2;
+          placed.forEach((p, idx) => {
+            const isBorder = (idx === 0 || idx === placed.length - 1);
+            const alphaBase = isBorder
+              ? (0.85 + (idx % 2) * 0.15)
+              : (p.seed === 0 ? 0.95 : p.seed === 1 ? 0.42 : p.seed === 2 ? 0.72 : 0.55);
 
-        temp.forEach((item, idx) => {
-          const isEdge = (idx === 0 || idx === temp.length - 1);
-          // Яркость как на оригинале: некоторые слова ярко-красные, некоторые приглушённые
-          const bright = isEdge
-            ? (0.82 + (idx % 2) * 0.18)
-            : (item.variant === 0 ? 0.95 : item.variant === 2 ? 0.68 : 0.42);
-
-          rowWords.push({
-            x: curX,
-            y,
-            text: item.text,
-            fSize: item.fSize,
-            weight: item.weight,
-            isEdge,
-            bright,
-            delay: 0,
-            phase: (rIdx * 0.6 + idx * 1.1)
+            rowItems.push({
+              x: offsetLeft + p.relX,
+              y: cy + py,
+              text: p.text,
+              fSize: p.fSize,
+              weight: p.weight,
+              isBorder,
+              alphaBase,
+              delay: 0,
+              phase: py * 0.05 + idx
+            });
           });
-
-          curX += item.w + spaceBetween;
-        });
+        }
       });
 
-      rowLists.push(rowWords);
-    });
+      if (rowItems.length > 0) rows.push(rowItems);
+    }
 
-    const borderList = [];
-    const fillList = [];
+    const border = [];
+    const fill = [];
 
-    rowLists.forEach((rw, rIdx) => {
-      if (rIdx === 0 || rIdx >= rowLists.length - 2) {
-        rw.forEach(w => { w.isEdge = true; borderList.push(w); });
+    rows.forEach((r, idx) => {
+      if (idx === 0 || idx >= rows.length - 2) {
+        r.forEach(it => { it.isBorder = true; border.push(it); });
       } else {
-        rw.forEach(w => {
-          if (w.isEdge) borderList.push(w);
-          else fillList.push(w);
+        r.forEach(it => {
+          if (it.isBorder) border.push(it);
+          else fill.push(it);
         });
       }
     });
 
-    // 1. Сначала рисуется обводка (с 0.0 до 2.0 сек)
-    borderList.sort((a, b) => {
-      const angA = Math.atan2(a.x - cx, -(a.y - H / 2));
-      const angB = Math.atan2(b.x - cx, -(b.y - H / 2));
+    // 1. Обводка по кругу (0 -> 2.0 сек)
+    border.sort((a, b) => {
+      const angA = Math.atan2(a.x - cx, -(a.y - cy));
+      const angB = Math.atan2(b.x - cx, -(b.y - cy));
       return angA - angB;
     });
-    borderList.forEach((w, i) => {
-      w.delay = (i / borderList.length) * 2.0;
+    border.forEach((it, i) => {
+      it.delay = (i / Math.max(1, border.length)) * 2.0;
     });
 
-    // 2. Затем заполнение изнутри (с 1.8 до 4.6 сек)
-    fillList.forEach((w, i) => {
-      w.delay = 1.8 + (i / Math.max(1, fillList.length)) * 2.8;
+    // 2. Плавное заполнение внутри (1.8 -> 4.5 сек)
+    fill.forEach((it, i) => {
+      it.delay = 1.8 + (i / Math.max(1, fill.length)) * 2.7;
     });
 
-    words = [...borderList, ...fillList];
+    items = [...border, ...fill];
     startTime = performance.now();
   }
 
@@ -206,7 +182,7 @@
     canvas.width = Math.floor(W * dpr);
     canvas.height = Math.floor(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    buildScene();
+    build();
   }
 
   window.addEventListener('resize', resize);
@@ -216,40 +192,38 @@
 
   resize();
 
-  function draw(now) {
+  function loop(now) {
     const t = (now - startTime) / 1000;
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = 'middle';
 
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i];
-      if (t < w.delay) continue;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (t < it.delay) continue;
 
-      const appear = Math.min(1, (t - w.delay) / 0.45);
-      const shimmer = t > 4.6 ? (0.85 + 0.15 * Math.sin(t * 2.0 + w.phase)) : 1;
-      const alpha = appear * w.bright * shimmer;
+      const fade = Math.min(1, (t - it.delay) / 0.45);
+      const glow = t > 4.5 ? (0.86 + 0.14 * Math.sin(t * 2.1 + it.phase)) : 1;
+      const a = fade * it.alphaBase * glow;
 
-      ctx.font = `${w.weight} ${w.fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.font = `${it.weight} ${it.fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
-      // Точный насыщенный алый/малиновый цвет со скриншотов
-      if (w.bright > 0.85) {
-        ctx.fillStyle = `rgba(235, 58, 62, ${alpha})`;
-      } else if (w.bright > 0.6) {
-        ctx.fillStyle = `rgba(195, 36, 40, ${alpha})`;
+      if (it.alphaBase > 0.82) {
+        ctx.fillStyle = `rgba(235, 52, 58, ${a})`;
+      } else if (it.alphaBase > 0.6) {
+        ctx.fillStyle = `rgba(195, 32, 38, ${a})`;
       } else {
-        ctx.fillStyle = `rgba(145, 22, 26, ${alpha})`;
+        ctx.fillStyle = `rgba(140, 20, 24, ${a})`;
       }
 
-      // Округление координат до целых пикселей убирает любое размытие текста
-      ctx.fillText(w.text, Math.round(w.x), Math.round(w.y));
+      ctx.fillText(it.text, Math.round(it.x), Math.round(it.y));
     }
 
-    requestAnimationFrame(draw);
+    requestAnimationFrame(loop);
   }
 
-  requestAnimationFrame(draw);
+  requestAnimationFrame(loop);
 </script>
 </body>
 </html>
