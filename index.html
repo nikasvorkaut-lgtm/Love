@@ -48,6 +48,7 @@
   let words = [];
   let startTime = 0;
 
+  // Строго симметричная формула сердца (x(t) симметричен относительно 0)
   function heartXY(t, scaleX, scaleY, cx, cy) {
     const x = 16 * Math.pow(Math.sin(t), 3);
     const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
@@ -72,7 +73,9 @@
       poly.push(heartXY(t, scaleX, scaleY, cx, cy));
     }
 
-    function isInside(px, py) {
+    // Проверяем только правую половину (dx >= 0) и зеркалим на левую — для 100% идеальной симметрии
+    function isInsideRight(dx, py) {
+      const px = cx + dx;
       let inside = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
         const xi = poly[i].x, yi = poly[i].y;
@@ -93,98 +96,106 @@
     let sIdx = 0;
     const rowLists = [];
 
-    for (let y = topY; y <= botY; y += rowH) {
-      const spans = [];
-      let inSpan = false;
-      let startX = 0;
+    function fillSpan(x1, x2, y, rowWords) {
+      const spanW = x2 - x1;
+      if (spanW < 16) return;
 
-      for (let x = cx - scaleX - 2; x <= cx + scaleX + 2; x += 0.5) {
-        const inside = isInside(x, y);
-        if (inside && !inSpan) {
-          inSpan = true;
-          startX = x;
-        } else if (!inside && inSpan) {
-          inSpan = false;
-          spans.push([startX, x]);
+      const placed = [];
+      let usedW = 0;
+      const minGap = 3.5;
+
+      while (true) {
+        const remW = spanW - usedW;
+        let text;
+        if (remW < 62 || spanW < 80) {
+          text = SHORT_PHRASES[sIdx % SHORT_PHRASES.length];
+          sIdx++;
+        } else {
+          text = ALL_PHRASES[pIdx % ALL_PHRASES.length];
+          pIdx++;
         }
-      }
-      if (inSpan) spans.push([startX, cx + scaleX + 2]);
 
-      const rowWords = [];
+        const w = ctx.measureText(text).width;
 
-      spans.forEach(([x1, x2]) => {
-        const spanW = x2 - x1;
-        if (spanW < 16) return;
-
-        const placed = [];
-        let usedW = 0;
-        const gap = 4.5;
-
-        while (true) {
-          const remW = spanW - usedW;
-          let text;
-          if (remW < 58 || spanW < 75) {
-            text = SHORT_PHRASES[sIdx % SHORT_PHRASES.length];
-            sIdx++;
-          } else {
-            text = ALL_PHRASES[pIdx % ALL_PHRASES.length];
-            pIdx++;
-          }
-
-          const w = ctx.measureText(text).width;
-
-          if (usedW + w > spanW) {
-            let fittedShort = null;
-            for (let k = 0; k < SHORT_PHRASES.length; k++) {
-              const cand = SHORT_PHRASES[(sIdx + k) % SHORT_PHRASES.length];
-              const cw = ctx.measureText(cand).width;
-              if (usedW + cw <= spanW) {
-                fittedShort = { text: cand, w: cw };
-                sIdx += k + 1;
-                break;
+        if (usedW + w > spanW) {
+          let bestCand = null;
+          let bestDiff = 9999;
+          const pool = [...ALL_PHRASES, ...SHORT_PHRASES];
+          for (let k = 0; k < pool.length; k++) {
+            const cand = pool[k];
+            const cw = ctx.measureText(cand).width;
+            if (usedW + cw <= spanW) {
+              const diff = spanW - (usedW + cw);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestCand = { text: cand, w: cw };
               }
             }
-            if (fittedShort) {
-              placed.push(fittedShort);
-              usedW += fittedShort.w + gap;
-            }
-            break;
           }
-
-          placed.push({ text, w });
-          usedW += w + gap;
+          if (bestCand) {
+            placed.push(bestCand);
+            usedW += bestCand.w + minGap;
+          }
+          break;
         }
 
-        if (placed.length > 0) {
-          const contentW = usedW - gap;
-          let curX = x1 + (spanW - contentW) / 2;
+        placed.push({ text, w });
+        usedW += w + minGap;
+      }
 
-          placed.forEach((item, idx) => {
-            const isBorder = (idx === 0 || idx === placed.length - 1);
-            const variant = (Math.round(y) * 13 + idx * 7) % 4;
-            const bright = isBorder
-              ? 0.96
-              : (variant === 0 ? 0.95 : variant === 1 ? 0.50 : variant === 2 ? 0.82 : 0.65);
+      if (placed.length > 0) {
+        const pureWordsW = placed.reduce((acc, it) => acc + it.w, 0);
+        const gap = placed.length > 1 ? (spanW - pureWordsW) / (placed.length - 1) : 0;
+        let curX = placed.length > 1 ? x1 : x1 + (spanW - pureWordsW) / 2;
 
-            const wordCenterX = curX + item.w / 2;
-            const ang = (Math.atan2(wordCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
+        placed.forEach((item, idx) => {
+          const isBorder = (idx === 0 || idx === placed.length - 1);
+          const variant = (Math.round(y) * 13 + idx * 7) % 4;
+          const bright = isBorder
+            ? 0.96
+            : (variant === 0 ? 0.95 : variant === 1 ? 0.50 : variant === 2 ? 0.82 : 0.65);
 
-            rowWords.push({
-              x: curX,
-              y,
-              text: item.text,
-              isBorder,
-              bright,
-              ang,
-              normY: (y - topY) / (botY - topY),
-              phase: y * 0.04 + idx * 0.8,
-              delay: 0
-            });
+          const wordCenterX = curX + item.w / 2;
+          const ang = (Math.atan2(wordCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
 
-            curX += item.w + gap;
+          rowWords.push({
+            x: curX,
+            y,
+            text: item.text,
+            isBorder,
+            bright,
+            ang,
+            normY: (y - topY) / (botY - topY),
+            phase: y * 0.04 + idx * 0.8,
+            delay: 0
           });
+
+          curX += item.w + gap;
+        });
+      }
+    }
+
+    for (let y = topY; y <= botY; y += rowH) {
+      // Находим правый интервал [d1, d2] от центра cx
+      let d1 = null, d2 = null;
+      for (let d = 0; d <= scaleX + 2; d += 0.5) {
+        if (isInsideRight(d, y)) {
+          if (d1 === null) d1 = d;
+          d2 = d;
         }
-      });
+      }
+
+      if (d1 === null || d2 === null) continue;
+
+      const rowWords = [];
+      if (d1 > 2) {
+        // Верхняя часть с вырезом: левая и правая половинки абсолютно одинаковой ширины
+        fillSpan(cx - d2, cx - d1, y, rowWords);
+        fillSpan(cx + d1, cx + d2, y, rowWords);
+      } else {
+        // Сплошная часть ниже выреза: симметрично от -d2 до +d2
+        fillSpan(cx - d2, cx + d2, y, rowWords);
+      }
 
       if (rowWords.length > 0) rowLists.push(rowWords);
     }
@@ -228,11 +239,10 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
 
-    // Реалистичный двойной удар сердца (тук-тук) после заполнения (с 4.4 сек)
     let beatScale = 1;
     let beatGlow = 0;
     if (t > 4.4) {
-      const cycle = ((t - 4.4) * 1.15) % 1; // ритм ~69 ударов в минуту
+      const cycle = ((t - 4.4) * 1.15) % 1;
       const pulse1 = Math.exp(-Math.pow((cycle - 0.14) / 0.055, 2));
       const pulse2 = 0.65 * Math.exp(-Math.pow((cycle - 0.30) / 0.065, 2));
       const beat = pulse1 + pulse2;
@@ -243,7 +253,6 @@
     const cx = W / 2;
     const cy = H * 0.48;
 
-    // Красное свечение (ореол), пульсирующее в такт сердцу
     const glowAlpha = Math.min(0.28, t * 0.06) + beatGlow;
     if (glowAlpha > 0) {
       const rad = Math.min(W * 0.68, 300) * beatScale;
