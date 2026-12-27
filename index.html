@@ -48,7 +48,6 @@
   let words = [];
   let startTime = 0;
 
-  // Строго симметричная формула сердца (x(t) симметричен относительно 0)
   function heartXY(t, scaleX, scaleY, cx, cy) {
     const x = 16 * Math.pow(Math.sin(t), 3);
     const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
@@ -73,7 +72,6 @@
       poly.push(heartXY(t, scaleX, scaleY, cx, cy));
     }
 
-    // Проверяем только правую половину (dx >= 0) и зеркалим на левую — для 100% идеальной симметрии
     function isInsideRight(dx, py) {
       const px = cx + dx;
       let inside = false;
@@ -145,8 +143,10 @@
 
       if (placed.length > 0) {
         const pureWordsW = placed.reduce((acc, it) => acc + it.w, 0);
-        const gap = placed.length > 1 ? (spanW - pureWordsW) / (placed.length - 1) : 0;
-        let curX = placed.length > 1 ? x1 : x1 + (spanW - pureWordsW) / 2;
+        const rawGap = placed.length > 1 ? (spanW - pureWordsW) / (placed.length - 1) : 0;
+        const gap = Math.min(rawGap, 9);
+        const totalActualW = pureWordsW + gap * (placed.length - 1);
+        let curX = x1 + (spanW - totalActualW) / 2;
 
         placed.forEach((item, idx) => {
           const isBorder = (idx === 0 || idx === placed.length - 1);
@@ -176,7 +176,6 @@
     }
 
     for (let y = topY; y <= botY; y += rowH) {
-      // Находим правый интервал [d1, d2] от центра cx
       let d1 = null, d2 = null;
       for (let d = 0; d <= scaleX + 2; d += 0.5) {
         if (isInsideRight(d, y)) {
@@ -189,11 +188,9 @@
 
       const rowWords = [];
       if (d1 > 2) {
-        // Верхняя часть с вырезом: левая и правая половинки абсолютно одинаковой ширины
         fillSpan(cx - d2, cx - d1, y, rowWords);
         fillSpan(cx + d1, cx + d2, y, rowWords);
       } else {
-        // Сплошная часть ниже выреза: симметрично от -d2 до +d2
         fillSpan(cx - d2, cx + d2, y, rowWords);
       }
 
