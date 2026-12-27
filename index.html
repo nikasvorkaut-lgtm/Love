@@ -48,47 +48,54 @@
   let items = [];
   let startTime = 0;
 
-  function isInsideHeart(x, y) {
-    // Точная формула сердца с плавными ушками и острым низом
-    const a = x * x + y * y - 1;
-    return (a * a * a - x * x * y * y * y) <= 0;
+  // Точная математическая кривая сердца с глубоким вырезом сверху как на референсе
+  function inHeart(nx, ny) {
+    // Вырез сверху
+    const topDip = Math.abs(nx);
+    const upperBound = 0.35 + 0.65 * Math.pow(topDip, 0.72) - 0.35 * Math.pow(topDip, 2.2);
+    // Нижний треугольный сужающийся контур
+    const lowerBound = -1.15 + 1.48 * Math.pow(topDip, 0.88);
+    // Боковое округление
+    if (topDip > 0.98) return false;
+    return ny <= upperBound && ny >= lowerBound;
   }
 
   function build() {
     items = [];
-    const size = Math.min(W * 0.43, 185);
+    const halfW = Math.min(W * 0.45, 195);
+    const halfH = halfW * 0.92;
     const cx = W / 2;
-    const cy = H * 0.48;
+    const cy = H * 0.47;
 
-    const rowH = Math.max(10.5, size / 14.5);
-    const baseFont = Math.max(6.8, rowH * 0.66);
+    const rowStep = Math.max(11, halfH / 11.5);
+    const baseFont = Math.max(7, rowStep * 0.65);
 
     let pIdx = 0;
     const rows = [];
 
-    for (let py = -size * 1.22; py <= size * 1.08; py += rowH) {
-      const ny = -py / size;
-      const segments = [];
-      let inSeg = false;
-      let segStart = 0;
+    for (let py = -halfH * 0.98; py <= halfH * 1.15; py += rowStep) {
+      const ny = -py / halfH;
+      const spans = [];
+      let inSpan = false;
+      let sStart = 0;
 
-      for (let px = -size * 1.25; px <= size * 1.25; px += 1) {
-        const inside = isInsideHeart(px / size, ny);
-        if (inside && !inSeg) {
-          inSeg = true;
-          segStart = px;
-        } else if (!inside && inSeg) {
-          inSeg = false;
-          segments.push([segStart, px]);
+      for (let px = -halfW; px <= halfW; px += 1) {
+        const inside = inHeart(px / halfW, ny);
+        if (inside && !inSpan) {
+          inSpan = true;
+          sStart = px;
+        } else if (!inside && inSpan) {
+          inSpan = false;
+          spans.push([sStart, px]);
         }
       }
-      if (inSeg) segments.push([segStart, size * 1.25]);
+      if (inSpan) spans.push([sStart, halfW]);
 
-      const rowItems = [];
+      const rowWords = [];
 
-      segments.forEach(([x1, x2]) => {
-        const segW = x2 - x1;
-        if (segW < 18) return;
+      spans.forEach(([x1, x2]) => {
+        const spanW = x2 - x1;
+        if (spanW < 22) return;
 
         const placed = [];
         let curX = 0;
@@ -97,15 +104,15 @@
           const text = PHRASES[pIdx % PHRASES.length];
           pIdx++;
 
-          const seed = (Math.round(py) * 13 + placed.length * 7) % 5;
-          const fSize = seed === 0 ? baseFont * 1.15 : (seed === 2 ? baseFont * 0.9 : baseFont);
+          const seed = (Math.round(py) * 17 + placed.length * 11) % 5;
+          const fSize = seed === 0 ? baseFont * 1.12 : (seed === 2 ? baseFont * 0.92 : baseFont);
           const weight = (seed === 0 || seed === 3) ? '700' : '500';
 
           ctx.font = `${weight} ${fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
           const w = ctx.measureText(text).width;
-          const gap = 5;
+          const gap = 5.5;
 
-          if (curX + w > segW) {
+          if (curX + w > spanW) {
             pIdx--;
             break;
           }
@@ -115,17 +122,17 @@
         }
 
         if (placed.length > 0) {
-          const contentW = curX - 5;
-          const offsetLeft = cx + x1 + (segW - contentW) / 2;
+          const contentW = curX - 5.5;
+          const leftOffset = cx + x1 + (spanW - contentW) / 2;
 
           placed.forEach((p, idx) => {
             const isBorder = (idx === 0 || idx === placed.length - 1);
             const alphaBase = isBorder
               ? (0.85 + (idx % 2) * 0.15)
-              : (p.seed === 0 ? 0.95 : p.seed === 1 ? 0.42 : p.seed === 2 ? 0.72 : 0.55);
+              : (p.seed === 0 ? 0.95 : p.seed === 1 ? 0.40 : p.seed === 2 ? 0.72 : 0.55);
 
-            rowItems.push({
-              x: offsetLeft + p.relX,
+            rowWords.push({
+              x: leftOffset + p.relX,
               y: cy + py,
               text: p.text,
               fSize: p.fSize,
@@ -133,13 +140,13 @@
               isBorder,
               alphaBase,
               delay: 0,
-              phase: py * 0.05 + idx
+              phase: py * 0.04 + idx
             });
           });
         }
       });
 
-      if (rowItems.length > 0) rows.push(rowItems);
+      if (rowWords.length > 0) rows.push(rowWords);
     }
 
     const border = [];
@@ -156,19 +163,19 @@
       }
     });
 
-    // 1. Обводка по кругу (0 -> 2.0 сек)
+    // 1. Обводка по часовой стрелке (справа вниз и слева вверх как на референсе)
     border.sort((a, b) => {
-      const angA = Math.atan2(a.x - cx, -(a.y - cy));
-      const angB = Math.atan2(b.x - cx, -(b.y - cy));
+      const angA = (Math.atan2(a.x - cx, -(a.y - cy)) + Math.PI * 2) % (Math.PI * 2);
+      const angB = (Math.atan2(b.x - cx, -(b.y - cy)) + Math.PI * 2) % (Math.PI * 2);
       return angA - angB;
     });
     border.forEach((it, i) => {
-      it.delay = (i / Math.max(1, border.length)) * 2.0;
+      it.delay = (i / Math.max(1, border.length)) * 2.2;
     });
 
-    // 2. Плавное заполнение внутри (1.8 -> 4.5 сек)
+    // 2. Плавное заполнение строчками сверху вниз
     fill.forEach((it, i) => {
-      it.delay = 1.8 + (i / Math.max(1, fill.length)) * 2.7;
+      it.delay = 2.0 + (i / Math.max(1, fill.length)) * 3.0;
     });
 
     items = [...border, ...fill];
@@ -204,7 +211,7 @@
       if (t < it.delay) continue;
 
       const fade = Math.min(1, (t - it.delay) / 0.45);
-      const glow = t > 4.5 ? (0.86 + 0.14 * Math.sin(t * 2.1 + it.phase)) : 1;
+      const glow = t > 5.0 ? (0.86 + 0.14 * Math.sin(t * 2.0 + it.phase)) : 1;
       const a = fade * it.alphaBase * glow;
 
       ctx.font = `${it.weight} ${it.fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
