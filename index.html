@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>для тебя ❤️</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://telegram.org"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -60,13 +60,14 @@
   function build() {
     words = [];
 
-    const scaleX = Math.min(W * 0.47, 225);
-    const scaleY = scaleX * 0.98;
+    // Максимально крупное и гармоничное сердце по ширине экрана
+    const scaleX = Math.min(W * 0.485, 240);
+    const scaleY = scaleX * 0.99;
     const cx = W / 2;
     const cy = H * 0.48;
 
     const poly = [];
-    const totalPts = 1000;
+    const totalPts = 1200;
     for (let i = 0; i < totalPts; i++) {
       const t = (i / totalPts) * Math.PI * 2;
       poly.push(heartXY(t, scaleX, scaleY, cx, cy));
@@ -84,12 +85,12 @@
       return inside;
     }
 
-    const rowH = Math.max(10.5, scaleY / 16.5);
-    const fontSize = Math.max(7.2, rowH * 0.68);
+    const rowH = Math.max(10.8, scaleY / 17.5);
+    const fontSize = Math.max(7.4, rowH * 0.69);
     ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
     const topY = cy - scaleY * 0.96;
-    const botY = cy + scaleY * 0.83;
+    const botY = cy + scaleY * 0.84;
     let pIdx = 0;
     let sIdx = 0;
     const rowLists = [];
@@ -97,12 +98,12 @@
     function pickPhrasesForSpan(spanW) {
       const placed = [];
       let usedW = 0;
-      const minGap = 4;
+      const minGap = 3.8;
 
       while (true) {
         const remW = spanW - usedW;
         let text;
-        if (remW < 62 || spanW < 85) {
+        if (remW < 64 || spanW < 88) {
           text = SHORT_PHRASES[sIdx % SHORT_PHRASES.length];
           sIdx++;
         } else {
@@ -145,7 +146,7 @@
       const spanW = x2 - x1;
       const pureWordsW = list.reduce((acc, it) => acc + it.w, 0);
       const rawGap = list.length > 1 ? (spanW - pureWordsW) / (list.length - 1) : 0;
-      const gap = Math.min(rawGap, 7);
+      const gap = Math.min(rawGap, 6.5);
       const totalActualW = pureWordsW + gap * (list.length - 1);
       let curX = x1 + (spanW - totalActualW) / 2;
 
@@ -153,8 +154,8 @@
         const isBorder = (idx === 0 || idx === list.length - 1);
         const variant = (Math.round(y) * 13 + idx * 7 + (mirrorOrder ? 3 : 0)) % 4;
         const bright = isBorder
-          ? 0.96
-          : (variant === 0 ? 0.95 : variant === 1 ? 0.52 : variant === 2 ? 0.82 : 0.66);
+          ? 0.97
+          : (variant === 0 ? 0.95 : variant === 1 ? 0.54 : variant === 2 ? 0.84 : 0.68);
 
         const wordCenterX = curX + item.w / 2;
         const ang = (Math.atan2(wordCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
@@ -177,7 +178,7 @@
 
     for (let y = topY; y <= botY; y += rowH) {
       let d1 = null, d2 = null;
-      for (let d = 0; d <= scaleX + 2; d += 0.5) {
+      for (let d = 0; d <= scaleX + 2; d += 0.4) {
         if (isInsideRight(d, y)) {
           if (d1 === null) d1 = d;
           d2 = d;
@@ -200,11 +201,29 @@
       if (rowWords.length > 0) rowLists.push(rowWords);
     }
 
+    // Гарантируем, что самая нижняя точка кончика — ровно одно аккуратное "Ti amo"
+    if (rowLists.length > 0) {
+      const lastRow = rowLists[rowLists.length - 1];
+      const lastY = lastRow[0].y;
+      const w = ctx.measureText("Ti amo").width;
+      rowLists[rowLists.length - 1] = [{
+        x: cx - w / 2,
+        y: lastY,
+        text: "Ti amo",
+        isBorder: true,
+        bright: 0.98,
+        ang: Math.PI,
+        normY: 1,
+        phase: 0,
+        delay: 0
+      }];
+    }
+
     rowLists.forEach((rw, rIdx) => {
       const isTopOrBottom = (rIdx <= 1 || rIdx >= rowLists.length - 2);
       rw.forEach(item => {
         if (item.isBorder || isTopOrBottom) {
-          item.bright = 0.96;
+          item.bright = 0.97;
           item.delay = (item.ang / (Math.PI * 2)) * 2.0;
         } else {
           item.delay = 1.7 + item.normY * 2.7;
@@ -247,27 +266,27 @@
       const pulse2 = 0.65 * Math.exp(-Math.pow((cycle - 0.30) / 0.065, 2));
       const beat = pulse1 + pulse2;
       beatScale = 1 + beat * 0.042;
-      beatGlow = beat * 0.14;
+      beatGlow = beat * 0.15;
     }
 
     const cx = W / 2;
     const cy = H * 0.48;
 
-    const glowAlpha = Math.min(0.28, t * 0.06) + beatGlow;
+    const glowAlpha = Math.min(0.30, t * 0.06) + beatGlow;
     if (glowAlpha > 0) {
-      const rad = Math.min(W * 0.68, 300) * beatScale;
+      const rad = Math.min(W * 0.72, 320) * beatScale;
       const grad = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
-      grad.addColorStop(0, `rgba(205, 18, 28, ${glowAlpha})`);
-      grad.addColorStop(0.6, `rgba(100, 6, 14, ${glowAlpha * 0.45})`);
+      grad.addColorStop(0, `rgba(215, 20, 30, ${glowAlpha})`);
+      grad.addColorStop(0.6, `rgba(105, 6, 15, ${glowAlpha * 0.45})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
 
-    const scaleX = Math.min(W * 0.47, 225);
-    const scaleY = scaleX * 0.98;
-    const rowH = Math.max(10.5, scaleY / 16.5);
-    const fontSize = Math.max(7.2, rowH * 0.68);
+    const scaleX = Math.min(W * 0.485, 240);
+    const scaleY = scaleX * 0.99;
+    const rowH = Math.max(10.8, scaleY / 17.5);
+    const fontSize = Math.max(7.4, rowH * 0.69);
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -286,11 +305,11 @@
       const a = fade * it.bright * shimmer;
 
       if (it.bright > 0.85) {
-        ctx.fillStyle = `rgba(252, 76, 82, ${a})`;
+        ctx.fillStyle = `rgba(255, 78, 84, ${a})`;
       } else if (it.bright > 0.68) {
-        ctx.fillStyle = `rgba(222, 44, 50, ${a})`;
+        ctx.fillStyle = `rgba(225, 45, 52, ${a})`;
       } else {
-        ctx.fillStyle = `rgba(172, 26, 32, ${a})`;
+        ctx.fillStyle = `rgba(175, 28, 34, ${a})`;
       }
 
       ctx.fillText(it.text, it.x, it.y);
