@@ -46,22 +46,20 @@
   let items = [];
   let startTime = 0;
 
-  // Стройная, вытянутая формула сердца с острым низом и высокими ушками как на фото
-  function buildTallHeart() {
+  // Гармоничная форма сердца: пышные округлые верхние доли и аккуратный острый кончик без лишнего хвоста
+  function buildSmoothHeart() {
     const pts = [];
-    const steps = 700;
+    const steps = 800;
     for (let i = 0; i < steps; i++) {
       const t = (i / steps) * Math.PI * 2;
       const x = 16 * Math.pow(Math.sin(t), 3);
-      // Вытягиваем форму по вертикали и делаем более острый нижний кончик
-      let y = 13.8 * Math.cos(t) - 5.2 * Math.cos(2 * t) - 2.1 * Math.cos(3 * t) - 0.9 * Math.cos(4 * t);
-      if (y < 0) y *= 1.18;
-      pts.push({ x: x / 16, y: y / 16 });
+      const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      pts.push({ x: x / 16, y: (y + 2.2) / 15.2 });
     }
     return pts;
   }
 
-  const POLY = buildTallHeart();
+  const POLY = buildSmoothHeart();
 
   function isInside(nx, ny) {
     let inside = false;
@@ -76,25 +74,25 @@
 
   function build() {
     items = [];
-    // Компактные, стройные пропорции строго как на референсе
-    const halfW = Math.min(W * 0.36, 155);
-    const scaleY = halfW * 1.18;
+    // Оптимальные пропорции ширины и высоты
+    const halfW = Math.min(W * 0.43, 185);
+    const scaleY = halfW * 0.98;
     const cx = W / 2;
-    const cy = H * 0.46;
+    const cy = H * 0.47;
 
-    const rowStep = Math.max(8.5, scaleY / 19.5);
-    const baseFont = Math.max(6.2, rowStep * 0.72);
+    const rowStep = Math.max(9.2, scaleY / 16.5);
+    const baseFont = Math.max(6.5, rowStep * 0.68);
 
     let pIdx = 0;
     const rows = [];
 
-    for (let py = -scaleY * 0.88; py <= scaleY * 1.25; py += rowStep) {
+    for (let py = -scaleY * 0.96; py <= scaleY * 0.98; py += rowStep) {
       const ny = -py / scaleY;
       const spans = [];
       let inSpan = false;
       let sStart = 0;
 
-      for (let px = -halfW; px <= halfW; px += 0.8) {
+      for (let px = -halfW; px <= halfW; px += 0.6) {
         const inside = isInside(px / halfW, ny);
         if (inside && !inSpan) {
           inSpan = true;
@@ -110,30 +108,29 @@
 
       spans.forEach(([x1, x2]) => {
         const spanW = x2 - x1;
-        if (spanW < 14) return;
+        if (spanW < 18) return;
 
         const placed = [];
         let curX = 0;
 
         while (true) {
-          // Для самого острого кончика внизу подбираем короткие фразы (I love you, Ti amo)
           let text = PHRASES[pIdx % PHRASES.length];
-          if (spanW < 42) {
+          if (spanW < 46) {
             const shortPhrases = ["I love you", "Ti amo", "Te amo", "사랑해", "愛してる"];
             text = shortPhrases[pIdx % shortPhrases.length];
           }
           pIdx++;
 
-          const seed = (Math.round(py * 2) * 13 + placed.length * 7) % 4;
-          const fSize = seed === 0 ? baseFont * 1.08 : (seed === 2 ? baseFont * 0.94 : baseFont);
+          const seed = (Math.round(py * 2) * 17 + placed.length * 11) % 4;
+          const fSize = seed === 0 ? baseFont * 1.07 : (seed === 2 ? baseFont * 0.94 : baseFont);
           const weight = (seed === 0 || seed === 3) ? '700' : '500';
 
           ctx.font = `${weight} ${fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
           const w = ctx.measureText(text).width;
-          const gap = 3.2;
+          const gap = 3.5;
 
           if (curX + w > spanW) {
-            if (placed.length === 0 && spanW >= 18) {
+            if (placed.length === 0 && spanW >= 22) {
               placed.push({ text, w: spanW, fSize: fSize * 0.85, weight, seed, relX: 0 });
               curX = spanW + gap;
             } else {
@@ -147,14 +144,14 @@
         }
 
         if (placed.length > 0) {
-          const contentW = curX - 3.2;
+          const contentW = curX - 3.5;
           const leftOffset = cx + x1 + (spanW - contentW) / 2;
 
           placed.forEach((p, idx) => {
             const isBorder = (idx === 0 || idx === placed.length - 1);
             const alphaBase = isBorder
-              ? (0.85 + (idx % 2) * 0.15)
-              : (p.seed === 0 ? 0.96 : p.seed === 1 ? 0.55 : p.seed === 2 ? 0.84 : 0.70);
+              ? (0.86 + (idx % 2) * 0.14)
+              : (p.seed === 0 ? 0.96 : p.seed === 1 ? 0.54 : p.seed === 2 ? 0.84 : 0.70);
 
             rowWords.push({
               x: leftOffset + p.relX,
@@ -178,7 +175,7 @@
     const fill = [];
 
     rows.forEach((r, idx) => {
-      if (idx <= 1 || idx >= rows.length - 3) {
+      if (idx <= 1 || idx >= rows.length - 2) {
         r.forEach(it => { it.isBorder = true; border.push(it); });
       } else {
         r.forEach(it => {
@@ -188,19 +185,19 @@
       }
     });
 
-    // 1. Сначала обводка по контуру (0 -> 2.1 сек)
+    // 1. Обводка по контуру (0 -> 2.0 сек)
     border.sort((a, b) => {
       const angA = (Math.atan2(a.x - cx, -(a.y - cy)) + Math.PI * 2) % (Math.PI * 2);
       const angB = (Math.atan2(b.x - cx, -(b.y - cy)) + Math.PI * 2) % (Math.PI * 2);
       return angA - angB;
     });
     border.forEach((it, i) => {
-      it.delay = (i / Math.max(1, border.length)) * 2.1;
+      it.delay = (i / Math.max(1, border.length)) * 2.0;
     });
 
-    // 2. Затем заполнение строчками сверху вниз (1.9 -> 4.8 сек)
+    // 2. Плавное заполнение строчками сверху вниз (1.8 -> 4.6 сек)
     fill.forEach((it, i) => {
-      it.delay = 1.9 + (i / Math.max(1, fill.length)) * 2.9;
+      it.delay = 1.8 + (i / Math.max(1, fill.length)) * 2.8;
     });
 
     items = [...border, ...fill];
@@ -230,15 +227,15 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
 
-    // Мягкое красное свечение (ореол) за сердцем как на референсе
-    const glowAlpha = Math.min(0.24, t * 0.06);
+    // Мягкий красный ореол за сердцем
+    const glowAlpha = Math.min(0.26, t * 0.06);
     if (glowAlpha > 0) {
       const cx = W / 2;
-      const cy = H * 0.48;
-      const rad = Math.min(W * 0.55, 240);
+      const cy = H * 0.47;
+      const rad = Math.min(W * 0.62, 265);
       const grad = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
-      grad.addColorStop(0, `rgba(180, 15, 25, ${glowAlpha})`);
-      grad.addColorStop(0.6, `rgba(90, 5, 12, ${glowAlpha * 0.45})`);
+      grad.addColorStop(0, `rgba(185, 16, 26, ${glowAlpha})`);
+      grad.addColorStop(0.6, `rgba(95, 6, 14, ${glowAlpha * 0.45})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
@@ -251,7 +248,7 @@
       if (t < it.delay) continue;
 
       const fade = Math.min(1, (t - it.delay) / 0.45);
-      const pulse = t > 4.8 ? (0.87 + 0.13 * Math.sin(t * 2.0 + it.phase)) : 1;
+      const pulse = t > 4.6 ? (0.87 + 0.13 * Math.sin(t * 2.0 + it.phase)) : 1;
       const a = fade * it.alphaBase * pulse;
 
       ctx.font = `${it.weight} ${it.fSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
