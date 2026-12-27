@@ -94,18 +94,15 @@
     let sIdx = 0;
     const rowLists = [];
 
-    function fillSpan(x1, x2, y, rowWords) {
-      const spanW = x2 - x1;
-      if (spanW < 16) return;
-
+    function pickPhrasesForSpan(spanW) {
       const placed = [];
       let usedW = 0;
-      const minGap = 3.5;
+      const minGap = 4;
 
       while (true) {
         const remW = spanW - usedW;
         let text;
-        if (remW < 62 || spanW < 80) {
+        if (remW < 62 || spanW < 85) {
           text = SHORT_PHRASES[sIdx % SHORT_PHRASES.length];
           sIdx++;
         } else {
@@ -132,7 +129,6 @@
           }
           if (bestCand) {
             placed.push(bestCand);
-            usedW += bestCand.w + minGap;
           }
           break;
         }
@@ -140,39 +136,43 @@
         placed.push({ text, w });
         usedW += w + minGap;
       }
+      return placed;
+    }
 
-      if (placed.length > 0) {
-        const pureWordsW = placed.reduce((acc, it) => acc + it.w, 0);
-        const rawGap = placed.length > 1 ? (spanW - pureWordsW) / (placed.length - 1) : 0;
-        const gap = Math.min(rawGap, 9);
-        const totalActualW = pureWordsW + gap * (placed.length - 1);
-        let curX = x1 + (spanW - totalActualW) / 2;
+    function placeItems(x1, x2, y, placed, rowWords, mirrorOrder) {
+      if (placed.length === 0) return;
+      const list = mirrorOrder ? [...placed].reverse() : placed;
+      const spanW = x2 - x1;
+      const pureWordsW = list.reduce((acc, it) => acc + it.w, 0);
+      const rawGap = list.length > 1 ? (spanW - pureWordsW) / (list.length - 1) : 0;
+      const gap = Math.min(rawGap, 7);
+      const totalActualW = pureWordsW + gap * (list.length - 1);
+      let curX = x1 + (spanW - totalActualW) / 2;
 
-        placed.forEach((item, idx) => {
-          const isBorder = (idx === 0 || idx === placed.length - 1);
-          const variant = (Math.round(y) * 13 + idx * 7) % 4;
-          const bright = isBorder
-            ? 0.96
-            : (variant === 0 ? 0.95 : variant === 1 ? 0.50 : variant === 2 ? 0.82 : 0.65);
+      list.forEach((item, idx) => {
+        const isBorder = (idx === 0 || idx === list.length - 1);
+        const variant = (Math.round(y) * 13 + idx * 7 + (mirrorOrder ? 3 : 0)) % 4;
+        const bright = isBorder
+          ? 0.96
+          : (variant === 0 ? 0.95 : variant === 1 ? 0.52 : variant === 2 ? 0.82 : 0.66);
 
-          const wordCenterX = curX + item.w / 2;
-          const ang = (Math.atan2(wordCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
+        const wordCenterX = curX + item.w / 2;
+        const ang = (Math.atan2(wordCenterX - cx, -(y - cy)) + Math.PI * 2) % (Math.PI * 2);
 
-          rowWords.push({
-            x: curX,
-            y,
-            text: item.text,
-            isBorder,
-            bright,
-            ang,
-            normY: (y - topY) / (botY - topY),
-            phase: y * 0.04 + idx * 0.8,
-            delay: 0
-          });
-
-          curX += item.w + gap;
+        rowWords.push({
+          x: curX,
+          y,
+          text: item.text,
+          isBorder,
+          bright,
+          ang,
+          normY: (y - topY) / (botY - topY),
+          phase: y * 0.04 + idx * 0.8 + (mirrorOrder ? 1.5 : 0),
+          delay: 0
         });
-      }
+
+        curX += item.w + gap;
+      });
     }
 
     for (let y = topY; y <= botY; y += rowH) {
@@ -188,10 +188,14 @@
 
       const rowWords = [];
       if (d1 > 2) {
-        fillSpan(cx - d2, cx - d1, y, rowWords);
-        fillSpan(cx + d1, cx + d2, y, rowWords);
+        // Одинаковый набор слов по ширине для левой и правой половинок = 100% симметрия
+        const spanW = d2 - d1;
+        const placed = pickPhrasesForSpan(spanW);
+        placeItems(cx - d2, cx - d1, y, placed, rowWords, false);
+        placeItems(cx + d1, cx + d2, y, placed, rowWords, true);
       } else {
-        fillSpan(cx - d2, cx + d2, y, rowWords);
+        const placed = pickPhrasesForSpan(d2 * 2);
+        placeItems(cx - d2, cx + d2, y, placed, rowWords, false);
       }
 
       if (rowWords.length > 0) rowLists.push(rowWords);
